@@ -156,7 +156,12 @@ with try_import() as imports_successful:
         ResponseFunctionWebSearch,
         ResponseQueuedEvent,
     )
-    from openai.types.responses.response import IncompleteDetails
+    from openai.types.responses.response import (
+        IncompleteDetails,
+        Moderation,
+        ModerationInputModerationResult,
+        ModerationOutputModerationResult,
+    )
     from openai.types.responses.response_compaction_item import ResponseCompactionItem
     from openai.types.responses.response_function_web_search import ActionSearch
     from openai.types.responses.response_output_message import Content, ResponseOutputMessage
@@ -16543,6 +16548,59 @@ async def test_stream_response_incomplete_finish_reason_length(allow_model_reque
 
     assert response.finish_reason == 'length'
     assert (response.provider_details or {}).get('finish_reason') == 'max_output_tokens'
+
+
+@pytest.mark.parametrize('terminal_status', ['incomplete', 'failed'])
+async def test_stream_moderation_on_unsuccessful_terminal_event(
+    allow_model_requests: None, terminal_status: Literal['incomplete', 'failed']
+):
+    """Moderation results on `response.incomplete` and `response.failed` are kept, like the non-streaming path."""
+    moderation = Moderation(
+        input=ModerationInputModerationResult(
+            categories={'violence': True},
+            category_applied_input_types={'violence': ['text']},
+            category_scores={'violence': 0.9},
+            flagged=True,
+            model='omni-moderation-latest',
+            type='moderation_result',
+        ),
+        output=ModerationOutputModerationResult(
+            categories={'violence': False},
+            category_applied_input_types={'violence': ['text']},
+            category_scores={'violence': 0.1},
+            flagged=False,
+            model='omni-moderation-latest',
+            type='moderation_result',
+        ),
+    )
+    terminal_response = response_message([]).model_copy(update={'status': terminal_status, 'moderation': moderation})
+    terminal_event: resp.ResponseStreamEvent
+    if terminal_status == 'incomplete':
+        terminal_response.incomplete_details = IncompleteDetails(reason='max_output_tokens')
+        terminal_event = resp.ResponseIncompleteEvent(
+            response=terminal_response, type='response.incomplete', sequence_number=1
+        )
+    else:
+        terminal_event = resp.ResponseFailedEvent(response=terminal_response, type='response.failed', sequence_number=1)
+
+    messages: list[ModelMessage] = [ModelRequest(parts=[UserPromptPart(content='hello')])]
+    settings = OpenAIResponsesModelSettings(openai_moderation={'model': 'omni-moderation-latest'})
+
+    created_event = resp.ResponseCreatedEvent(response=response_message([]), type='response.created', sequence_number=0)
+    stream_client = MockOpenAIResponses.create_mock_stream([created_event, terminal_event])
+    model = OpenAIResponsesModel('gpt-4o', provider=OpenAIProvider(openai_client=stream_client))
+    async with model.request_stream(messages, settings, ModelRequestParameters()) as streamed:
+        async for _ in streamed:
+            pass
+    streamed_details = streamed.get().provider_details
+
+    client = MockOpenAIResponses.create_mock(terminal_response)
+    model = OpenAIResponsesModel('gpt-4o', provider=OpenAIProvider(openai_client=client))
+    complete_details = (await model.request(messages, settings, ModelRequestParameters())).provider_details
+
+    assert streamed_details is not None
+    assert streamed_details['moderation'] == moderation.model_dump()
+    assert streamed_details == complete_details
 
 
 async def test_stream_response_failed_finish_reason_error(allow_model_requests: None):

@@ -167,6 +167,14 @@ class OpenAIResponsesStreamedResponse(StreamedResponse):
                 'completed_at': number_to_datetime(response.completed_at),
             }
 
+    def _track_moderation(self, response: responses.Response) -> None:
+        """Record moderation results, which OpenAI sends on every terminal event, not only `response.completed`."""
+        if response.moderation:
+            self.provider_details = {
+                **(self.provider_details or {}),
+                'moderation': response.moderation.model_dump(),
+            }
+
     def _handle_terminal_response(self, response: responses.Response) -> None:
         """Take what the complete response that ends the stream reports as `_process_response` does."""
         self._status = response.status
@@ -179,6 +187,7 @@ class OpenAIResponsesStreamedResponse(StreamedResponse):
                 'timestamp': number_to_datetime(response.created_at),
             }
         self._track_background_completion(response)
+        self._track_moderation(response)
         # Only terminal events report the tier that served the request; earlier ones echo the requested tier.
         if service_tier := response.service_tier:
             self.provider_details = {**(self.provider_details or {}), 'service_tier': service_tier}
@@ -387,12 +396,6 @@ class OpenAIResponsesStreamedResponse(StreamedResponse):
                     'finish_reason': raw_finish_reason,
                 }
                 self.finish_reason = RESPONSES_FINISH_REASON_MAP.get(raw_finish_reason)
-
-        if chunk.response.moderation:
-            self.provider_details = {
-                **(self.provider_details or {}),
-                'moderation': chunk.response.moderation.model_dump(),
-            }
 
     def _map_created(self, chunk: responses.ResponseCreatedEvent) -> None:
         self._set_state(chunk.response.status)
