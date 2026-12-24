@@ -219,9 +219,9 @@ import uuid
 
 
 from pydantic_ai import Agent
-from pydantic_ai.durable_exec.temporal import PydanticAIPlugin, PydanticAIWorkflow, TemporalDurability
 from pydantic_ai_harness.coder import Coder
 from pydantic_ai_harness.sprites_sandbox import SpritesSandbox
+from pydantic_ai_harness.temporal import PydanticAIPlugin, PydanticAIWorkflow, TemporalDurability
 from temporalio import workflow
 from temporalio.client import Client
 from temporalio.worker import Worker

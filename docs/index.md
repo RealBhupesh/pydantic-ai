@@ -145,15 +145,15 @@ From simple typed data extraction to complex, long-running multi-agent collabora
     Attach [`TemporalDurability`](harness/temporal.md) and the same agent runs inside a [Temporal](harness/temporal.md) workflow under [durable execution](durable_execution/overview.md): every model and tool call becomes a durable activity, so a run working through a background queue survives restarts, failures, and long waits:
 
     ```bash
-    pip/uv-add "pydantic-ai[temporal]"
+    pip/uv-add pydantic-ai "pydantic-ai-harness[temporal]"
     ```
 
     ```python {title="durable_research.py"}
+    from pydantic_ai_harness.temporal import PydanticAIWorkflow, TemporalDurability
     from temporalio import workflow
 
     from pydantic_ai import Agent
     from pydantic_ai.capabilities import WebFetch, WebSearch
-    from pydantic_ai.durable_exec.temporal import PydanticAIWorkflow, TemporalDurability
 
     agent = Agent(
         '{{ openai:medium }}',

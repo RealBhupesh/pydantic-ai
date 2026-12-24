@@ -586,8 +586,8 @@ Construct the named agent and its stable-ID toolsets outside the workflow, with 
 
 ```python
 from pydantic_ai import Agent
-from pydantic_ai.durable_exec.temporal import TemporalDurability
 from pydantic_ai_harness import CodeMode
+from pydantic_ai_harness.temporal import TemporalDurability
 
 agent = Agent(
     '{{ openai:medium }}',

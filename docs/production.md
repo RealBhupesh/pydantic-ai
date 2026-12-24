@@ -14,13 +14,13 @@ Start from how a run begins and who is waiting for it:
 - **Nobody is waiting.** A queue, an event or a schedule starts the run, as a job in your task queue or a step in your pipeline, and it usually returns [structured output](output.md) for your code to store. See [how to deploy it](#deploy).
 - **A person is waiting in a terminal.** The run lives as long as the session, so there is nothing to host. Start from [Pax](harness/pax.md), which runs any agent with `pax --agent mymodule:agent` and has a headless mode (`pax -p "..."`), or from [`Agent.to_cli()`][pydantic_ai.agent.AbstractAgent.to_cli] (see [custom agents](cli.md#custom-agents)) to open a chat from inside your own code, or from [`Coder`](harness/coder.md) (Harness) if you are building a coding agent rather than using one; to keep a conversation after the session ends, run your own loop around [`agent.run()`][pydantic_ai.agent.AbstractAgent.run] and store its [`Conversation`][pydantic_ai.conversation.Conversation] (see [conversation state](#state)).
 
-Then decide what a crash costs. A run in flight [dies with the process](#crash), and for most agents starting it again is fine. When starting a run over would repeat a lot of paid-for work and side effects, or the run is a workflow that itself waits days for an [approval](#approval), put it on a [durable execution](durable_execution/overview.md) engine, as the [end-to-end service](#end-to-end) below does with DBOS (`pydantic-ai[dbos]`). [`StepPersistence`](#checkpointer) (Harness) sits between the two: it lets you continue from the last tool-call snapshot without running an engine.
+Then decide what a crash costs. A run in flight [dies with the process](#crash), and for most agents starting it again is fine. When starting a run over would repeat a lot of paid-for work and side effects, or the run is a workflow that itself waits days for an [approval](#approval), put it on a [durable execution](durable_execution/overview.md) engine, as the [end-to-end service](#end-to-end) below does with DBOS (`pydantic-ai-harness[dbos]`). [`StepPersistence`](#checkpointer) (Harness) sits between the two: it lets you continue from the last tool-call snapshot without running an engine.
 
 The rest of the page answers the questions teams ask before shipping an agent, each with the short answer and a link to the page that covers it in full.
 
 | Before you ship, you want to know... | Short answer | Install |
 |---|---|---|
-| [What happens when the process crashes mid-run?](#crash) | The run is lost: you start it again, or continue from a [`StepPersistence`](#checkpointer) snapshot (Harness); if a run must survive a crash partway through a step, put it on a [durable execution](durable_execution/overview.md) engine | `pydantic-ai`, `pydantic-ai-harness` for `StepPersistence`, or `pydantic-ai-slim` with one engine's extra, such as `[dbos]` or `[temporal]` |
+| [What happens when the process crashes mid-run?](#crash) | The run is lost: you start it again, or continue from a [`StepPersistence`](#checkpointer) snapshot (Harness); if a run must survive a crash partway through a step, put it on a [durable execution](durable_execution/overview.md) engine | `pydantic-ai`, `pydantic-ai-harness` for `StepPersistence`, or `pydantic-ai-harness` with one engine's extra, such as `[dbos]` or `[temporal]` |
 | [How does a human approve a risky action, and the run resume days later?](#approval) | [Deferred tools](deferred-tools.md) end the run; a later run resumes it | `pydantic-ai` |
 | [How do I keep conversation state?](#state) | Store the run's `Conversation` in your database | `pydantic-ai` |
 | [How do I bound cost and runaway loops?](#cost) | `UsageLimits` per run, `SpendLimits` per day, tenant or month | `pydantic-ai`, and `pydantic-ai-harness` for `SpendLimits` |
@@ -60,7 +60,7 @@ Your own Python process holds the agent loop and its capabilities, so it scales 
 One file with the pieces most production agents need: an HTTP API, a tool that waits for a person to approve it, durable execution on [DBOS](harness/dbos.md), and OpenTelemetry traces. It needs a model provider's API key and nothing else: DBOS keeps its state in a SQLite file here (use Postgres in production), and traces go to [Logfire](logfire.md) when a Logfire token is available, from `LOGFIRE_TOKEN` or the credentials the Logfire CLI saved locally, or to any OTel collector named by `OTEL_EXPORTER_OTLP_ENDPOINT`. To stay short, it leaves out what you add before exposing it: authentication and checks that the caller owns the run, deduplication of repeated requests, and [usage limits](#cost).
 
 ```bash
-pip/uv-add "pydantic-ai[dbos]" fastapi uvicorn
+pip/uv-add pydantic-ai "pydantic-ai-harness[dbos]" fastapi uvicorn
 ```
 
 ```python {title="production_service.py" test="skip - constructs DBOS, whose process-wide instance would outlive the example"}
@@ -71,9 +71,9 @@ from typing import Any
 import logfire
 from dbos import DBOS
 from fastapi import FastAPI
+from pydantic_ai_harness.dbos import DBOSDurability
 
 from pydantic_ai import Agent, DeferredToolRequests
-from pydantic_ai.durable_exec.dbos import DBOSDurability
 
 logfire.configure(send_to_logfire='if-token-present')
 logfire.instrument_pydantic_ai()

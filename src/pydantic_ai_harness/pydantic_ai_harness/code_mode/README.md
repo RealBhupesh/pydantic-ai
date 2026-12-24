@@ -794,8 +794,8 @@ alongside `CodeMode`:
 
 ```python
 from pydantic_ai import Agent
-from pydantic_ai.durable_exec.temporal import TemporalDurability
 from pydantic_ai_harness import CodeMode
+from pydantic_ai_harness.temporal import TemporalDurability
 
 agent = Agent(
     'openai:gpt-5.6-sol',

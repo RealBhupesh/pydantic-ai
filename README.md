@@ -132,15 +132,15 @@ The [`@agent.tool`](https://pydantic.dev/docs/ai/tools-toolsets/tools/) function
 Attach [`TemporalDurability`](https://pydantic.dev/docs/ai/harness/temporal/) and the same agent runs inside a [Temporal](https://pydantic.dev/docs/ai/harness/temporal/) workflow under [durable execution](https://pydantic.dev/docs/ai/capabilities/durable_execution/overview/): every model and tool call becomes a durable activity, so a run working through a background queue survives restarts, failures, and long waits:
 
 ```bash
-uv add "pydantic-ai[temporal]"
+uv add pydantic-ai "pydantic-ai-harness[temporal]"
 ```
 
 ```python
+from pydantic_ai_harness.temporal import PydanticAIWorkflow, TemporalDurability
 from temporalio import workflow
 
 from pydantic_ai import Agent
 from pydantic_ai.capabilities import WebFetch, WebSearch
-from pydantic_ai.durable_exec.temporal import PydanticAIWorkflow, TemporalDurability
 
 agent = Agent(
     'openai:gpt-6.1-sol',
