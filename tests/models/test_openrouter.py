@@ -3651,6 +3651,32 @@ async def test_eager_input_streaming_sent_to_openrouter(
 
 
 @pytest.mark.parametrize(
+    'model_name,eager_enabled,expected_eager_key',
+    [
+        pytest.param('~anthropic/claude-haiku-latest', True, True, id='anthropic-alias-enabled'),
+        pytest.param('~anthropic/claude-haiku-latest', False, False, id='anthropic-alias-disabled'),
+        pytest.param('~openai/gpt-sol-latest', True, False, id='non-anthropic-alias-enabled'),
+    ],
+)
+async def test_eager_input_streaming_sent_for_latest_aliases(
+    allow_model_requests: None, model_name: str, eager_enabled: bool, expected_eager_key: bool
+) -> None:
+    """A `~anthropic/...` latest alias routes to Anthropic, so it gets `eager_input_streaming` like `anthropic/...`."""
+    mock_client = MockOpenAI.create_mock(_openrouter_completion('ok'))
+    model = OpenRouterModel(model_name, provider=OpenRouterProvider(openai_client=mock_client))
+
+    await model_request(
+        model,
+        [ModelRequest.user_text_prompt('hello')],
+        model_settings=AnthropicModelSettings(anthropic_eager_input_streaming=eager_enabled),
+        model_request_parameters=ModelRequestParameters(function_tools=[ToolDefinition(name='get_weather')]),
+    )
+
+    tool_param = get_mock_chat_completion_kwargs(mock_client)[0]['tools'][0]
+    assert tool_param.get('eager_input_streaming', False) is expected_eager_key
+
+
+@pytest.mark.parametrize(
     ('usage', 'cost'),
     [
         pytest.param(
